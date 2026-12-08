@@ -484,7 +484,6 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app_token.outputs.token }}
           RELEASE_THRESHOLD: ${{ github.event.inputs.release_threshold || '5' }}
-          NEW_RELEASE_THRESHOLD: ${{ github.event.inputs.new_release_threshold || '30' }}
           DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
         run: |
           echo "## 📦 Release Check" >> $GITHUB_STEP_SUMMARY
@@ -511,26 +510,9 @@ jobs:
           # Count commits since last release (for minimum threshold)
           COMMIT_COUNT=$(git log "${LATEST_TAG}..HEAD" --oneline "${EXCLUDE_CHORES[@]}" | wc -l)
           
-          # Cumulative count: commits since the PRIOR different version tag
-          # Re-releases move the tag to HEAD, resetting the above count.
-          # To accumulate across re-releases, find the tag before the current version.
-          LATEST_VERSION="${LATEST_TAG#v}"
-          PRIOR_TAG=$(git tag -l 'v*' --sort=-version:refname | grep -vE 'latest|alpha|beta|rc' | \
-                      while read -r t; do
-                        v="${t#v}"
-                        [[ "$v" != "$LATEST_VERSION" ]] && echo "$t" && break
-                      done) || true
-          if [[ -n "$PRIOR_TAG" ]]; then
-            CUMULATIVE_COUNT=$(git log "${PRIOR_TAG}..HEAD" --oneline "${EXCLUDE_CHORES[@]}" | wc -l)
-          else
-            CUMULATIVE_COUNT=$COMMIT_COUNT
-          fi
-          
           echo "📊 Latest release: $LATEST_TAG" | tee -a $GITHUB_STEP_SUMMARY
           echo "📊 Commits since last release: $COMMIT_COUNT" | tee -a $GITHUB_STEP_SUMMARY
-          echo "📊 Cumulative commits since prior version (${PRIOR_TAG:-none}): $CUMULATIVE_COUNT" | tee -a $GITHUB_STEP_SUMMARY
           echo "🎯 Release threshold: $RELEASE_THRESHOLD" | tee -a $GITHUB_STEP_SUMMARY
-          echo "🎯 New release ceiling: $NEW_RELEASE_THRESHOLD" | tee -a $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           
           if [[ $COMMIT_COUNT -ge $RELEASE_THRESHOLD ]]; then
@@ -542,7 +524,6 @@ jobs:
             echo "\`\`\`" >> $GITHUB_STEP_SUMMARY
             echo "trigger_release=true" >> $GITHUB_OUTPUT
             echo "commit_count=$COMMIT_COUNT" >> $GITHUB_OUTPUT
-            echo "cumulative_count=$CUMULATIVE_COUNT" >> $GITHUB_OUTPUT
             echo "latest_tag=$LATEST_TAG" >> $GITHUB_OUTPUT
           else
             echo "ℹ️ Not enough changes - skipping release ($COMMIT_COUNT < $RELEASE_THRESHOLD)" | tee -a $GITHUB_STEP_SUMMARY
@@ -599,7 +580,7 @@ jobs:
             fi
             
             # Fetch latest from remote
-            # Fetch latest from remote — try configured branch then common fallbacks
+            # Fetch latest from remote – try configured branch then common fallbacks
             RESOLVED_BRANCH=""
             for try_branch in "$branch" main Main master Master; do
               if git fetch origin "$try_branch" --quiet 2>/dev/null; then
@@ -608,7 +589,7 @@ jobs:
               fi
             done
             if [[ -z "$RESOLVED_BRANCH" ]]; then
-              echo "  ⚠️ Failed to fetch any branch for $name — skipping"
+              echo "  ⚠️ Failed to fetch any branch for $name – skipping"
               cd "$GITHUB_WORKSPACE"
               continue
             fi
@@ -671,7 +652,7 @@ jobs:
             cd "$path"
             
             # Get branch to update to
-            # Get branch to update to — try configured branch then common fallbacks
+            # Get branch to update to – try configured branch then common fallbacks
             branch=$(git config --file "$GITHUB_WORKSPACE/.gitmodules" --get "submodule.$name.branch" 2>/dev/null || echo "main")
             RESOLVED_BRANCH=""
             for try_branch in "$branch" main Main master Master; do
@@ -681,14 +662,14 @@ jobs:
               fi
             done
             if [[ -z "$RESOLVED_BRANCH" ]]; then
-              echo "  ⚠️ Could not fetch any branch for $name — skipping"
+              echo "  ⚠️ Could not fetch any branch for $name – skipping"
               echo "- ⚠️ **$name**: skipped (no fetchable branch)" >> $GITHUB_STEP_SUMMARY
               cd "$GITHUB_WORKSPACE"
               continue
             fi
             
             if ! git checkout "origin/$RESOLVED_BRANCH" --quiet 2>/dev/null; then
-              echo "  ⚠️ checkout failed for $name — skipping"
+              echo "  ⚠️ checkout failed for $name – skipping"
               echo "- ⚠️ **$name**: skipped (checkout failed)" >> $GITHUB_STEP_SUMMARY
               cd "$GITHUB_WORKSPACE"
               continue
@@ -967,7 +948,6 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app_token.outputs.token }}
           RELEASE_THRESHOLD: ${{ github.event.inputs.release_threshold || '5' }}
-          NEW_RELEASE_THRESHOLD: ${{ github.event.inputs.new_release_threshold || '30' }}
         run: |
           set -euo pipefail
           latest_tag=$(gh api repos/${{ github.repository }}/releases/latest --jq '.tag_name' 2>/dev/null || \
@@ -983,21 +963,11 @@ jobs:
             --grep='^chore: update CHANGELOG'
             --grep='^chore(changelog):')
           commit_count=$(git log "${latest_tag}..HEAD" --oneline "${exclude_chores[@]}" | wc -l)
-          latest_version="${latest_tag#v}"
-          prior_tag=$(git tag -l 'v*' --sort=-version:refname | grep -vE 'latest|alpha|beta|rc' | while read -r tag; do
-            [[ "${tag#v}" != "$latest_version" ]] && echo "$tag" && break
-          done) || true
-          if [[ -n "$prior_tag" ]]; then
-            cumulative_count=$(git log "${prior_tag}..HEAD" --oneline "${exclude_chores[@]}" | wc -l)
-          else
-            cumulative_count=$commit_count
-          fi
 
-          echo "post maintenance latest=$latest_tag commits=$commit_count cumulative=$cumulative_count" >> "$GITHUB_STEP_SUMMARY"
+          echo "post maintenance latest=$latest_tag commits=$commit_count" >> "$GITHUB_STEP_SUMMARY"
           if [[ $commit_count -ge $RELEASE_THRESHOLD ]]; then
             echo "trigger_release=true" >> "$GITHUB_OUTPUT"
             echo "commit_count=$commit_count" >> "$GITHUB_OUTPUT"
-            echo "cumulative_count=$cumulative_count" >> "$GITHUB_OUTPUT"
           else
             echo "trigger_release=false" >> "$GITHUB_OUTPUT"
           fi
@@ -1007,33 +977,16 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app_token.outputs.token }}
           NEW_RELEASE_THRESHOLD: ${{ github.event.inputs.new_release_threshold || '30' }}
-          CUMULATIVE_COUNT: ${{ steps.post_maintenance_release.outputs.cumulative_count }}
-          COMMIT_COUNT: ${{ steps.post_maintenance_release.outputs.commit_count }}
         run: |
-          current_version=$(gh api repos/${{ github.repository }}/releases/latest --jq '.tag_name' 2>/dev/null || \
-                            git tag --list 'v*' --sort=-version:refname | grep -vE 'latest|alpha|beta|rc' | head -1)
-          current_version=${current_version#v}
-
-          if [[ "${{ github.event.inputs.normalize_version }}" != 'false' && "$current_version" =~ ^0\.0\.[0-9]+$ ]]; then
-            release_version="0.1.0"
-            release_type="new release"
-          elif [[ $CUMULATIVE_COUNT -ge $NEW_RELEASE_THRESHOLD ]]; then
-            IFS='.' read -r major minor patch <<< "$current_version"
-            release_version="${major}.${minor}.$(( patch + 1 ))"
-            release_type="new release"
-          else
-            release_version="$current_version"
-            release_type="re-release"
-          fi
-
           gh workflow run release.yml \
             --ref "${{ github.ref_name }}" \
-            -f version="$release_version" \
+            -f version=current \
+            -f new_release_threshold="$NEW_RELEASE_THRESHOLD" \
             -f normalize_version="${{ github.event.inputs.normalize_version || 'true' }}" \
             -f prerelease=false \
             -f draft=false
 
-          echo "Release workflow dispatched: v$release_version ($release_type)." | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "Release workflow dispatched. The release planner will select a re-release or new patch from the latest release and cumulative count." | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Cleanup stale branches
         id: cleanup_branches
@@ -1160,18 +1113,19 @@ jobs:
 
           if [[ -z "$LAST_VIZ_SHA" ]]; then
             COMMITS_SINCE=999
-            echo "ℹ️ No previous tree-viz found — will generate" | tee -a $GITHUB_STEP_SUMMARY
+            echo "ℹ️ No previous tree-viz found – will generate" | tee -a $GITHUB_STEP_SUMMARY
           else
             COMMITS_SINCE=$(git rev-list --count "${LAST_VIZ_SHA}..HEAD" 2>/dev/null || echo "0")
             echo "📊 Commits since last tree-viz: $COMMITS_SINCE (threshold: $TREE_VIZ_THRESHOLD)" | tee -a $GITHUB_STEP_SUMMARY
           fi
 
           if [[ $COMMITS_SINCE -ge $TREE_VIZ_THRESHOLD ]]; then
-            echo "✅ Threshold met — triggering tree-viz workflow" | tee -a $GITHUB_STEP_SUMMARY
+            echo "✅ Threshold met – triggering tree-viz workflow" | tee -a $GITHUB_STEP_SUMMARY
             _BEFORE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
             gh workflow run tree-viz.yml --ref ${{ github.ref_name }}
             echo "triggered=true" >> $GITHUB_OUTPUT
 
+            # Wait for the dispatched run to appear and report its conclusion.
             _RUN_ID=""
             for _i in 1 2 3 4 5 6; do
               sleep 15
@@ -1185,13 +1139,13 @@ jobs:
               if gh run watch "$_RUN_ID" --exit-status 2>/dev/null; then
                 echo "✅ **tree-viz.yml completed** (run $_RUN_ID)" >> $GITHUB_STEP_SUMMARY
               else
-                echo "❌ **tree-viz.yml failed** (run $_RUN_ID) — check the run for details" >> $GITHUB_STEP_SUMMARY
+                echo "❌ **tree-viz.yml failed** (run $_RUN_ID) – check the run for details" >> $GITHUB_STEP_SUMMARY
               fi
             else
               echo "⚠️ Could not locate the dispatched tree-viz run to monitor" >> $GITHUB_STEP_SUMMARY
             fi
           else
-            echo "ℹ️ Below threshold — skipping ($COMMITS_SINCE < $TREE_VIZ_THRESHOLD)" | tee -a $GITHUB_STEP_SUMMARY
+            echo "ℹ️ Below threshold – skipping ($COMMITS_SINCE < $TREE_VIZ_THRESHOLD)" | tee -a $GITHUB_STEP_SUMMARY
             echo "triggered=false" >> $GITHUB_OUTPUT
           fi
 
