@@ -291,6 +291,12 @@ USER streaming
 
 WORKDIR /workspaces
 
+# Host-mounted AGNT integration. The scripts come from the host checkout;
+# the model and llama-server remain on the host.
+USER root
+RUN mkdir -p /opt/agnt
+USER streaming
+
 
 # Add streaming to video and render groups for DRI/KMS access
 USER root
